@@ -58,7 +58,10 @@ def voices():
     if configured and Path(configured).is_file():
         models.append({"id": "default", "name": Path(configured).stem, "engine": "piper", "ready": True})
     if VOICE_DIR.is_dir():
+        configured_resolved = Path(configured).resolve() if configured else None
         for model in sorted(VOICE_DIR.glob("*.onnx")):
+            if configured_resolved and model.resolve() == configured_resolved:
+                continue
             models.append({"id": model.stem, "name": model.stem.replace("_", " "), "engine": "piper", "ready": True, "path": str(model)})
     if not models:
         models.append({"id": "default", "name": "No voice model configured", "engine": "piper", "ready": False})
@@ -71,7 +74,11 @@ def text_to_speech(request: TTSRequest):
         raise HTTPException(400, "Only WAV output is currently supported.")
     model_path = os.getenv("VOX_PIPER_MODEL")
     if request.voice_id != "default":
-        candidate = VOICE_DIR / f"{request.voice_id}.onnx"
+        if not request.voice_id or Path(request.voice_id).name != request.voice_id:
+            raise HTTPException(400, "Invalid voice identifier.")
+        candidate = (VOICE_DIR / f"{request.voice_id}.onnx").resolve()
+        if candidate.parent != VOICE_DIR.resolve():
+            raise HTTPException(400, "Invalid voice identifier.")
         if candidate.is_file():
             model_path = str(candidate)
     if not model_path or not Path(model_path).is_file():
