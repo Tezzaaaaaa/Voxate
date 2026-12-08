@@ -1,30 +1,56 @@
-# VOX Studio
-A private, self-hostable audio studio independent of ElevenLabs.
+# Voxate
 
-## Stack
-- React + Vite + TypeScript
-- Tailwind CSS + Radix UI primitives + shadcn/ui-style components
-- FastAPI backend
-- Local Piper text-to-speech and faster-whisper transcription adapters
+Voxate is a self-hosted audio workspace. It runs speech generation and transcription on infrastructure you control; it does not depend on ElevenLabs.
 
-## Run
-Backend (Python 3.11+):
+## Working features
+- Text-to-speech through a locally installed Piper voice model.
+- Audio/video transcription through faster-whisper.
+- Local audio output storage and a project library.
+- Voice model discovery from a local voices directory.
+- Responsive React interface for desktop and mobile.
+
+Voice cloning, voice conversion, dubbing, sound-effect generation, accounts and multi-user hosting are not implemented in this release. They are not represented as working features.
+
+## Requirements
+- Node.js 20+
+- Python 3.11+
+- A Piper ONNX voice model (plus its matching JSON config) for speech generation.
+- faster-whisper and its model download for transcription.
+
+## Setup
+
+### Backend
 ```bash
 cd backend
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+cp .env.example .env
+# Edit VOX_PIPER_MODEL to the absolute path of your Piper .onnx file.
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
-Frontend (Node 20+):
+
+Install optional local model engines:
+```bash
+pip install piper-tts faster-whisper
+```
+
+Place additional Piper `.onnx` models and their matching `.onnx.json` config files in `backend/voices/`.
+
+### Frontend
+In a second terminal:
 ```bash
 cd frontend
 npm install
-npm run dev -- --host 0.0.0.0
+npm run dev
 ```
-Open the Vite address on your Mac or another device on the same trusted network.
+Open the Vite URL shown in the terminal. The frontend proxies `/api` and `/media` to the local backend.
 
-Configure `VOX_PIPER_MODEL` with a downloaded Piper `.onnx` voice model to enable TTS. The transcription endpoint uses faster-whisper when installed. See `backend/.env.example`.
+## Configuration
+See `backend/.env.example`. Keep the API bound to localhost unless it is behind an authenticated HTTPS reverse proxy. The development server is not safe to expose directly to the public internet. Audio is stored under `VOX_DATA_DIR`; protect and back up that directory yourself.
 
-## Important
-This is a deployable starter, not a completed ElevenLabs-equivalent. Voice cloning, voice conversion, dubbing, and text-prompt sound generation are represented in the UI roadmap but are not enabled yet. Before public deployment, add authentication, HTTPS, reverse proxy, upload quotas, user isolation, job queueing, and secure secrets management. Do not expose the development server directly to the internet.
+## Checks
+```bash
+cd frontend && npm ci && npm run build
+cd ../backend && python -m pip install -r requirements.txt && python -m pytest
+```
