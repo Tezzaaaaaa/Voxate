@@ -17,8 +17,9 @@ Voice cloning, voice conversion, dubbing, prompt-based sound-effect generation, 
 Requirements: Docker Desktop with Compose enabled, and a Piper ONNX voice model plus its matching JSON config.
 
 1. Clone this repository.
-2. Put the Piper `.onnx` model and matching `.onnx.json` file in `backend/voices/`.
-3. Start Voxate:
+2. Copy `.env.example` to `.env` and adjust the model filename if needed.
+3. Put the Piper `.onnx` model and matching `.onnx.json` file in `backend/voices/`.
+4. Start Voxate:
 
 ```bash
 docker compose up --build -d
