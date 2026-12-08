@@ -1,5 +1,6 @@
 import os
 import uuid
+import wave
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -29,6 +30,17 @@ class TTSRequest(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
     voice_id: str = "default"
     output_format: str = "wav"
+
+
+@app.get("/")
+def root():
+    return {
+        "name": "Voxate API",
+        "version": "1.0.0",
+        "health": "/api/health",
+        "voices": "/api/voices",
+        "docs": "/docs",
+    }
 
 
 @app.get("/api/health")
@@ -89,7 +101,13 @@ def text_to_speech(request: TTSRequest):
         name = f"{uuid.uuid4().hex}.wav"
         target = AUDIO_DIR / name
         with target.open("wb") as output:
-            voice.synthesize(request.text, output)
+            if hasattr(voice, "synthesize_wav"):
+                # piper-tts >= 1.3 writes through a wave.Wave_write handle
+                with wave.open(output, "wb") as wav_file:
+                    voice.synthesize_wav(request.text, wav_file)
+            else:
+                # older piper-tts writes WAV bytes to a file object
+                voice.synthesize(request.text, output)
     except ImportError:
         raise HTTPException(503, "Piper is not installed. Install the backend voice dependencies.")
     except Exception as exc:
