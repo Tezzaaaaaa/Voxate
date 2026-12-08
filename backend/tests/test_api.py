@@ -26,3 +26,8 @@ def test_projects_endpoint_returns_local_library():
 def test_tts_rejects_unsupported_format():
     response = client.post("/api/tts", json={"text": "hello", "output_format": "mp3"})
     assert response.status_code == 400
+
+
+def test_tts_rejects_path_like_voice_identifier():
+    response = client.post("/api/tts", json={"text": "hello", "voice_id": "../secret"})
+    assert response.status_code == 400
