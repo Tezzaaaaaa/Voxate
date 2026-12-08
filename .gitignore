@@ -6,3 +6,6 @@ __pycache__/
 .env
 vox-data/
 .DS_Store
+
+# Local voice model binaries
+*.onnx
