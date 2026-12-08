@@ -1,56 +1,77 @@
 # Voxate
 
-Voxate is a self-hosted audio workspace. It runs speech generation and transcription on infrastructure you control; it does not depend on ElevenLabs.
+Voxate is a self-hosted audio workspace. Speech generation and transcription run on infrastructure you control; the project has no ElevenLabs dependency.
 
-## Working features
+## Included and working
 - Text-to-speech through a locally installed Piper voice model.
 - Audio/video transcription through faster-whisper.
-- Local audio output storage and a project library.
-- Voice model discovery from a local voices directory.
+- Local WAV output storage and a generated-audio library.
+- Local Piper voice discovery.
 - Responsive React interface for desktop and mobile.
+- Docker Compose deployment for a private home network.
 
-Voice cloning, voice conversion, dubbing, sound-effect generation, accounts and multi-user hosting are not implemented in this release. They are not represented as working features.
+Voice cloning, voice conversion, dubbing, prompt-based sound-effect generation, user accounts and multi-user hosting are not implemented. These are not presented as working features.
 
-## Requirements
-- Node.js 20+
-- Python 3.11+
-- A Piper ONNX voice model (plus its matching JSON config) for speech generation.
-- faster-whisper and its model download for transcription.
+## Quick start — Docker
 
-## Setup
+Requirements: Docker Desktop with Compose enabled, and a Piper ONNX voice model plus its matching JSON config.
 
-### Backend
+1. Clone this repository.
+2. Put the Piper `.onnx` model and matching `.onnx.json` file in `backend/voices/`.
+3. Start Voxate:
+
+```bash
+docker compose up --build -d
+```
+
+4. Open `http://localhost:8080` on your Mac. To use it from your iPhone on the same trusted Wi-Fi network, open `http://YOUR-MAC-LAN-IP:8080`.
+
+The default voice path is `/app/voices/en_US-lessac-medium.onnx`. If your model has a different filename, set `VOX_PIPER_MODEL` in a root `.env` file to the matching container path, for example:
+
+```env
+VOX_PIPER_MODEL=/app/voices/en_US-amy-medium.onnx
+VOXATE_PORT=8080
+VOX_WHISPER_MODEL=small
+```
+
+Restart after configuration changes with `docker compose up -d`.
+
+The first transcription may take time because faster-whisper downloads its selected model. The default is `small` on CPU with int8 quantization. Change `VOX_WHISPER_MODEL` to `base` for a smaller/faster model or `medium` for higher accuracy if your Mac has sufficient memory.
+
+## Development setup
+
+Backend (Python 3.11+):
 ```bash
 cd backend
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
-# Edit VOX_PIPER_MODEL to the absolute path of your Piper .onnx file.
+pip install piper-tts faster-whisper
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Install optional local model engines:
-```bash
-pip install piper-tts faster-whisper
-```
+Set `VOX_PIPER_MODEL` to the absolute path of your local Piper `.onnx` model. Set `VOX_VOICE_DIR` to a directory containing additional Piper models.
 
-Place additional Piper `.onnx` models and their matching `.onnx.json` config files in `backend/voices/`.
-
-### Frontend
-In a second terminal:
+Frontend (Node.js 20+), in another terminal:
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-Open the Vite URL shown in the terminal. The frontend proxies `/api` and `/media` to the local backend.
 
-## Configuration
-See `backend/.env.example`. Keep the API bound to localhost unless it is behind an authenticated HTTPS reverse proxy. The development server is not safe to expose directly to the public internet. Audio is stored under `VOX_DATA_DIR`; protect and back up that directory yourself.
+Open the Vite URL shown in the terminal. The development server proxies `/api` and `/media` to the backend.
 
-## Checks
+## Configuration and privacy
+
+See `backend/.env.example` for backend settings. Docker Compose stores generated audio in a named Docker volume and mounts voice models read-only. Back up the `voxate-data` volume if you need to preserve generated audio.
+
+The Docker Compose port is reachable by devices on the same LAN. Do not forward it from your router or expose it directly to the public internet: this release has no login or multi-user access control. Use a trusted private network. Public hosting requires authentication, HTTPS, rate limits, quotas, user isolation and additional security review.
+
+## Verification
+
+GitHub Actions builds the production frontend and runs the backend API tests on pushes and pull requests. To run locally:
+
 ```bash
-cd frontend && npm ci && npm run build
-cd ../backend && python -m pip install -r requirements.txt && python -m pytest
+cd frontend && npm install && npm run build
+cd ../backend && python -m pip install -r requirements.txt && PYTHONPATH=. pytest -q
 ```
