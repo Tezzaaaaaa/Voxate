@@ -2,6 +2,16 @@
 
 Voxate is a self-hosted audio workspace. Speech generation and transcription run on infrastructure you control; the project has no ElevenLabs dependency.
 
+## Open the site
+
+| Where you are running it | Site link |
+| --- | --- |
+| Docker Compose (default) | http://localhost:8080 |
+| Another device on the same Wi-Fi | `http://YOUR-MAC-LAN-IP:8080` (see below) |
+| Local development (`npm run dev`) | the Vite URL printed in the terminal (usually http://localhost:5173) |
+
+When you run Voxate inside an Arena conversation, open the **Voxate site** live preview panel in the chat instead of a stored URL. Preview addresses are temporary — they only exist while that sandbox is running, which is why this README does not hardcode one.
+
 ## Included and working
 - Text-to-speech through a local Piper voice model.
 - Audio/video transcription through faster-whisper.
