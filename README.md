@@ -2,6 +2,17 @@
 
 **A self-hosted voice and audio workspace.**
 
+## About Voxate
+
+Voxate is an open-source, self-hosted browser application for generating speech from text and transcribing audio or video. It combines Piper text-to-speech and faster-whisper transcription in a React interface backed by a FastAPI service. Generated WAV files are stored locally, and the application can be run on a Mac or another Docker-capable machine.
+
+- **Application address (after local setup):** http://localhost:8080
+- **Source code:** https://github.com/Tezzaaaaaa/Voxate
+- **Deployment model:** Self-hosted with Docker Compose
+- **Current status:** Functional MVP; see the implemented and not-yet-implemented feature lists below.
+
+The application does not currently have a publicly hosted production website. The localhost address is available only on the machine running Voxate; it is not a public link that other people can open over the internet.
+
 Voxate brings local text-to-speech and audio transcription into one browser-based interface. It uses Piper for speech generation and faster-whisper for transcription, with generated audio stored on your own machine.
 
 > **Project status:** Voxate is an early, functional MVP. This README documents implemented capabilities separately from planned work.
