@@ -23,6 +23,7 @@ import { TranscribeView } from './views/TranscribeView';
 import { VoicesView } from './views/VoicesView';
 
 const PLANNED_VIEWS: ViewId[] = ['voice-changer', 'dubbing', 'sfx'];
+const STATIC_PREVIEW = import.meta.env.PROD && window.location.hostname.endsWith('github.io');
 
 export default function App() {
   const [view, setView] = useState<ViewId>('studio');
@@ -33,6 +34,11 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
 
   const loadData = useCallback(async () => {
+    if (STATIC_PREVIEW) {
+      setLoading(false);
+      setHealth(null);
+      return;
+    }
     try {
       const [nextHealth, nextVoices, nextProjects] = await Promise.all([
         fetchHealth(),
@@ -123,7 +129,7 @@ export default function App() {
             <div className="flex items-center gap-2.5">
               <Badge variant={connected ? 'success' : 'muted'} className="hidden gap-1.5 sm:inline-flex">
                 <i className={cn('size-1.5 rounded-full', connected ? 'bg-primary' : 'bg-muted-foreground')} />
-                {connected ? 'Server connected' : 'Checking server'}
+                {STATIC_PREVIEW ? 'Backend unavailable' : connected ? 'Server connected' : 'Checking server'}
               </Badge>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -162,6 +168,12 @@ export default function App() {
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-10 pt-7 sm:px-6 lg:px-8">
+          {STATIC_PREVIEW && (
+            <section role="status" className="mb-6 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
+              <p className="font-semibold text-foreground">Frontend preview — backend not hosted</p>
+              <p className="mt-1 text-muted-foreground">This public preview is static. Text-to-speech, voice discovery, audio transcription, and the generated-audio library are unavailable because the Python, Piper, and Whisper services are not running on GitHub Pages.</p>
+            </section>
+          )}
           <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
