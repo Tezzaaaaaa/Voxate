@@ -1,89 +1,192 @@
-import { useEffect, useState } from 'react';
-import { AudioWaveform, AudioLines, Mic2, Subtitles, Waves, FolderOpen, Settings2, Sparkles, Download, Clock3, ChevronDown, MoreHorizontal, Headphones, Zap, CircleHelp, Languages, WandSparkles, Play, Upload, FileAudio, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { Sidebar } from './components/shell/Sidebar';
+import { Badge } from './components/ui/badge';
 import { Button } from './components/ui/button';
-import { Card } from './components/ui/card';
+import { Tooltip, TooltipContent, TooltipTrigger } from './components/ui/tooltip';
+import {
+  errorMessage,
+  fetchHealth,
+  fetchProjects,
+  fetchVoices,
+  type Health,
+  type Project,
+  type Voice,
+} from './lib/api';
+import { cn } from './lib/utils';
+import { allNavItems, navClass, viewMeta, type ViewId } from './lib/views';
+import { LibraryView } from './views/LibraryView';
+import { PlannedView } from './views/PlannedView';
+import { SettingsView } from './views/SettingsView';
+import { StudioView } from './views/StudioView';
+import { TranscribeView } from './views/TranscribeView';
+import { VoicesView } from './views/VoicesView';
 
-const nav = [['Studio', AudioWaveform], ['Voices', Mic2], ['Speech to text', Subtitles], ['Voice changer', WandSparkles], ['Dubbing', Languages], ['Sound effects', Waves], ['Projects', FolderOpen]] as const;
-type Voice = { id: string; name: string; engine: string; ready: boolean };
-type Project = { filename: string; url: string; size: number; created_at: number };
-const API = '';
+const PLANNED_VIEWS: ViewId[] = ['voice-changer', 'dubbing', 'sfx'];
 
 export default function App() {
-  const [active, setActive] = useState('Studio');
-  const [script, setScript] = useState('The best stories are the ones that make you feel something. Give your words a voice that brings them to life.');
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [audio, setAudio] = useState('');
-  const [voiceId, setVoiceId] = useState('default');
+  const [view, setView] = useState<ViewId>('studio');
+  const [health, setHealth] = useState<Health | null>(null);
   const [voices, setVoices] = useState<Voice[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [transcript, setTranscript] = useState('');
-  const [health, setHealth] = useState<{tts_ready:boolean;transcription_ready:boolean}|null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
     try {
-      const [h, v, p] = await Promise.all([fetch(API + '/api/health'), fetch(API + '/api/voices'), fetch(API + '/api/projects')]);
-      if (h.ok) setHealth(await h.json());
-      if (v.ok) setVoices((await v.json()).voices);
-      if (p.ok) setProjects((await p.json()).projects);
-    } catch { setHealth(null); }
-  }
-  useEffect(() => { void loadData(); }, []);
+      const [nextHealth, nextVoices, nextProjects] = await Promise.all([
+        fetchHealth(),
+        fetchVoices(),
+        fetchProjects(),
+      ]);
+      setHealth(nextHealth);
+      setVoices(nextVoices);
+      setProjects(nextProjects);
+    } catch (error) {
+      setHealth(null);
+      if (loading) console.warn(errorMessage(error));
+    } finally {
+      setLoading(false);
+    }
+  }, [loading]);
 
-  async function generate() {
-    setBusy(true); setNotice('Generating speech…'); setAudio('');
+  useEffect(() => {
+    void loadData();
+    // Only on mount: subsequent refreshes are explicit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
     try {
-      const response = await fetch(API + '/api/tts', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({text:script, voice_id:voiceId}) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || 'Speech generation failed.');
-      setAudio(data.audio_url); setNotice('Speech generated successfully.'); await loadData();
-    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not reach the Voxate server.'); }
-    finally { setBusy(false); }
+      await loadData();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadData]);
+
+  const meta = viewMeta[view];
+  const connected = health !== null;
+  const isPlanned = PLANNED_VIEWS.includes(view);
+
+  function renderView() {
+    if (isPlanned) return <PlannedView meta={meta} onNavigate={setView} />;
+    switch (view) {
+      case 'studio':
+        return (
+          <StudioView
+            health={health}
+            voices={voices}
+            voicesLoading={loading}
+            onNavigate={setView}
+            onGenerated={refresh}
+          />
+        );
+      case 'transcribe':
+        return <TranscribeView health={health} />;
+      case 'library':
+        return (
+          <LibraryView projects={projects} loading={loading} onRefresh={refresh} onNavigate={setView} />
+        );
+      case 'voices':
+        return (
+          <VoicesView health={health} voices={voices} loading={loading} onRefresh={refresh} />
+        );
+      case 'settings':
+        return <SettingsView health={health} loading={loading} onRefresh={refresh} />;
+      default:
+        return null;
+    }
   }
 
-  async function transcribe(file?: File) {
-    if (!file) return;
-    setBusy(true); setNotice('Transcribing audio. The first run may download the selected speech model.');
-    const body = new FormData(); body.append('file', file);
-    try {
-      const response = await fetch(API + '/api/transcribe', {method:'POST', body});
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || 'Transcription failed.');
-      setTranscript(data.text); setNotice('Transcription complete.');
-    } catch (error) { setNotice(error instanceof Error ? error.message : 'Transcription failed.'); }
-    finally { setBusy(false); }
-  }
+  return (
+    <div className="flex min-h-screen bg-background">
+      <Sidebar view={view} health={health} onNavigate={setView} />
 
-  const title = active === 'Studio' ? 'Text to speech' : active;
-  return <div className="shell">
-    <aside className="sidebar">
-      <div className="brand"><span className="brand-icon"><AudioWaveform size={19}/></span>vox<span className="dot">.</span><small>SELF-HOSTED</small></div>
-      <div className="workspace"><b>V</b><span><strong>Personal workspace</strong><small>Local instance</small></span><ChevronDown size={15}/></div>
-      <label>WORKSPACE</label>
-      <nav>{nav.map(([name, Icon]) => <button key={name} className={active===name?'nav active':'nav'} onClick={()=>setActive(name)}><Icon size={17}/>{name}</button>)}</nav>
-      <div className="side-bottom"><div className="local"><span>Local processing</span><em>{health?'Connected':'Offline'}</em><div><i/></div><small>Audio stays on your server</small></div><button className="nav" onClick={()=>setActive('Settings')}><Settings2 size={17}/>Settings</button><div className="account"><b>V</b><span><strong>Personal account</strong><small>Self-hosted instance</small></span><MoreHorizontal size={17}/></div></div>
-    </aside>
-    <main>
-      <header><span>Workspace <i>/</i> <b>{title}</b></span><div className="header-right"><small><i/> {health?'Server connected':'Checking server'}</small><Button variant="outline" onClick={()=>void loadData()}><RefreshCw size={14}/> Refresh</Button></div></header>
-      <div className="content">
-        <div className="heading"><div><label>VOXATE AUDIO WORKSPACE</label><h1>{active==='Studio'?'Text to speech':active}</h1><p>{active==='Studio'?'Create speech with locally hosted voice models.':active==='Speech to text'?'Convert audio and video recordings into text.':active==='Projects'?'Listen to and download audio generated on this server.':active==='Voices'?'Manage the Piper voice models available to your server.':'This capability is not enabled in this release.'}</p></div><Button variant="outline" onClick={()=>setActive('Projects')}><Clock3 size={14}/> Library</Button></div>
-        {active==='Studio' && <div className="grid">
-          <section className="left">
-            <Card className="editor"><div className="card-head"><div><strong><Sparkles size={15}/> Script</strong><p>Write or paste the words you want to speak.</p></div><Button variant="ghost" onClick={()=>setScript('')}>Clear</Button></div><textarea aria-label="Text to convert to speech" maxLength={5000} value={script} onChange={e=>setScript(e.target.value)} placeholder="Start writing your script…"/><div className="editor-foot"><span>Auto language detection</span><span>{script.length.toLocaleString()} / 5,000 characters</span></div></Card>
-            <Card className="voice"><div className="card-head"><div><strong><Mic2 size={15}/> Voice model</strong><p>Choose an installed local Piper model.</p></div><Button variant="ghost" onClick={()=>setActive('Voices')}>Manage voices</Button></div><select aria-label="Voice model" value={voiceId} onChange={e=>setVoiceId(e.target.value)}>{voices.map(v=><option key={v.id} value={v.id} disabled={!v.ready}>{v.name}{v.ready?'':' — not configured'}</option>)}</select></Card>
-            <Card className="settings"><strong><Settings2 size={15}/> Output</strong><div className="setting-row format"><span>File format<small>Uncompressed audio</small></span><b>WAV</b></div></Card>
-            <div className="generate"><span><Zap size={14}/> Processed on your server</span><Button onClick={()=>void generate()} disabled={busy||!script.trim()||!health?.tts_ready}><Sparkles size={15}/>{busy?'Working…':'Generate speech'}</Button></div>
-            {!health?.tts_ready && <div className="notice" role="status">Install Piper and configure VOX_PIPER_MODEL on the backend to enable speech generation.</div>}
-            {notice && <div className="notice" role="status">{notice}{audio&&<a href={audio} download><Download size={14}/> Download WAV</a>}</div>}
-          </section>
-          <aside className="right"><Card className="preview"><div className="preview-title">OUTPUT PREVIEW <MoreHorizontal size={16}/></div><div className="wave"><div><AudioWaveform size={26}/></div><section>{Array.from({length:43},(_,i)=><i key={i} style={{height:`${12+Math.abs(Math.sin(i*2.2)*43)+((i*7)%17)}px`}}/>)}</section></div>{audio?<audio controls src={audio}/>:<div className="empty"><b>Your audio will appear here</b><p>Generate speech to listen and download your WAV file.</p></div>}</Card><Card className="tip"><b><Sparkles size={15}/></b><div><strong>Local by design</strong><p>Speech is generated using your own Piper model. No third-party voice API is called.</p></div></Card><div className="privacy"><Headphones size={16}/><div><strong>Your audio stays on your server</strong><p>Generated files are stored in your configured Voxate data directory.</p></div></div></aside>
-        </div>}
-        {active==='Speech to text' && <Card className="module"><div className="module-icon"><Subtitles size={23}/></div><h2>Transcribe a recording</h2><p>Upload WAV, MP3, M4A, MP4, WEBM, OGG or FLAC. Maximum 50 MB.</p><label className="upload"><Upload size={17}/> Choose audio or video<input type="file" accept="audio/*,video/mp4,video/webm" onChange={e=>void transcribe(e.target.files?.[0])}/></label>{!health?.transcription_ready&&<p className="hint">Install faster-whisper on the backend to enable transcription.</p>}{transcript&&<><textarea className="transcript" value={transcript} onChange={e=>setTranscript(e.target.value)} aria-label="Transcription result"/><Button onClick={()=>void navigator.clipboard.writeText(transcript)}>Copy transcript</Button></>}{notice&&<p role="status" className="hint">{notice}</p>}</Card>}
-        {active==='Voices' && <div className="module-list">{voices.map(v=><Card className="module-row" key={v.id}><Mic2 size={19}/><div><strong>{v.name}</strong><small>Piper · {v.ready?'Ready':'Needs model setup'}</small></div><span>{v.ready?'Available':'Unavailable'}</span></Card>)}<Card className="tip"><strong>Adding voices</strong><p>Place a Piper .onnx model and its matching .onnx.json configuration in backend/voices, then refresh this page.</p></Card></div>}
-        {active==='Projects' && <div className="module-list">{projects.length?projects.map(p=><Card className="module-row" key={p.filename}><FileAudio size={19}/><div><strong>{p.filename}</strong><small>{(p.size/1024/1024).toFixed(2)} MB · {new Date(p.created_at*1000).toLocaleString()}</small></div><a href={p.url} download><Download size={16}/> Download</a></Card>):<Card className="module"><FolderOpen size={24}/><h2>No generated audio yet</h2><p>Your generated WAV files will appear here.</p><Button onClick={()=>setActive('Studio')}>Open studio</Button></Card>}</div>}
-        {['Voice changer','Dubbing','Sound effects','Settings'].includes(active) && <Card className="roadmap"><div><Waves size={24}/></div><h2>{active}</h2><p>{active==='Settings'?'Configure server-side model paths and storage in backend/.env.': 'This feature is not implemented yet. Voxate does not currently claim to provide voice conversion, dubbing or prompt-based sound generation.'}</p><Button variant="outline" onClick={()=>setActive('Studio')}>Back to studio</Button></Card>}
-        <footer>Voxate · Self-hosted audio workspace <span>Local models · No ElevenLabs dependency</span></footer>
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
+        <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur">
+          <div className="flex h-14 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground lg:hidden">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                  <path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" />
+                </svg>
+              </span>
+              <span className="hidden truncate font-display text-base font-bold lg:hidden">
+                vox<span className="text-primary">.</span>
+              </span>
+              <span className="truncate text-sm text-muted-foreground">
+                Workspace <span className="mx-1 text-border">/</span>
+                <span className="font-medium text-foreground">{meta.title}</span>
+              </span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <Badge variant={connected ? 'success' : 'muted'} className="hidden gap-1.5 sm:inline-flex">
+                <i className={cn('size-1.5 rounded-full', connected ? 'bg-primary' : 'bg-muted-foreground')} />
+                {connected ? 'Server connected' : 'Checking server'}
+              </Badge>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={refreshing}>
+                    <RefreshCw className={cn(refreshing && 'animate-spin')} />
+                    Refresh
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Reload voices, library and server status</TooltipContent>
+              </Tooltip>
+            </div>
+          </div>
+
+          {/* Mobile navigation */}
+          <nav className="flex gap-1 overflow-x-auto border-t px-3 py-2 lg:hidden">
+            {allNavItems.map((item) => {
+              const isActive = view === item.id;
+              return (
+                <Button
+                  key={item.id}
+                  variant="ghost"
+                  size="sm"
+                  aria-current={isActive ? 'page' : undefined}
+                  className={cn('h-8 shrink-0 gap-2 px-3 text-xs', navClass(isActive))}
+                  onClick={() => setView(item.id)}
+                >
+                  <item.icon className={cn('size-3.5', isActive && 'text-primary')} />
+                  {item.label}
+                  {item.planned && !isActive && (
+                    <span className="text-[9px] uppercase text-muted-foreground/70">· planned</span>
+                  )}
+                </Button>
+              );
+            })}
+          </nav>
+        </header>
+
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-10 pt-7 sm:px-6 lg:px-8">
+          <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
+                Voxate audio workspace
+              </p>
+              <h1 className="mt-2 text-3xl font-semibold">{meta.title}</h1>
+              <p className="mt-2 max-w-xl text-sm text-muted-foreground">{meta.description}</p>
+            </div>
+            {view !== 'library' && (
+              <Button variant="outline" size="sm" onClick={() => setView('library')}>
+                Open library
+              </Button>
+            )}
+          </div>
+
+          <div key={view} className="animate-fade-up">
+            {renderView()}
+          </div>
+
+          <footer className="mt-12 flex flex-wrap items-center justify-between gap-2 border-t pt-5 text-xs text-muted-foreground">
+            <span>Voxate · Self-hosted audio workspace</span>
+            <span>Local models · No ElevenLabs dependency</span>
+          </footer>
+        </main>
       </div>
-    </main>
-  </div>;
+    </div>
+  );
 }
